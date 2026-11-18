@@ -42,7 +42,8 @@ Your PRs, in precedence order:
 | `ready-to-merge` | desk question by risk: 1) merge 2) hold |
 | `awaiting-review` | nudge |
 
-Other people's PRs: `review-open` sends a review request (L0: the reviewer
+Other people's PRs: `review-open` (you are personally requested, or new
+commits landed after a review of yours that was not an approval) sends a review request (L0: the reviewer
 writes a local report and posts nothing). `review-draft`, `review-idle` and
 `review-bot` wait.
 

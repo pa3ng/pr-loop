@@ -24,7 +24,7 @@ const (
 	StateMergeUnknown   State = "merge-unknown"   // GitHub has not computed mergeability yet
 
 	// Other people's PRs where the captain reviews.
-	StateReviewOpen  State = "review-open"  // personally requested, or new commits since the captain's review
+	StateReviewOpen  State = "review-open"  // personally requested, or new commits since the captain's non-approving review
 	StateReviewDraft State = "review-draft" // draft; not reviewed until ready
 	StateReviewIdle  State = "review-idle"  // nothing new to review
 	StateReviewBot   State = "review-bot"   // opened by a bot; left to humans
@@ -100,7 +100,8 @@ func reviewerState(pr gh.PR, me string) State {
 		}
 	}
 	for _, rv := range pr.Reviews {
-		if strings.EqualFold(rv.Login, me) && rv.CommitSHA != pr.HeadSHA {
+		// A push after the captain approved does not ask for another review.
+		if strings.EqualFold(rv.Login, me) && rv.State != "APPROVED" && rv.CommitSHA != pr.HeadSHA {
 			return StateReviewOpen
 		}
 	}
