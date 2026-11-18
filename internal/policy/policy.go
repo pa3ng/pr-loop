@@ -362,6 +362,7 @@ func reviewBrief(pr gh.PR) string {
 	return fmt.Sprintf("Review PR %s by %s at head %s with the /review skill.\n"+
 		"Read only: post nothing on GitHub and approve nothing.\n"+
 		"Judge whether the diff itself is sound. Ignore linter, formatting and lint-check CI failures; never request changes for them.\n"+
+		"If the diff is sound and the only thing holding it back is another PR that must merge first, recommend approve and name that PR; a merge-order dependency is not a reason to only comment.\n"+
 		"Write the findings to your report, blocking issues first, each with file:line, then end with one recommendation: approve, comment, or request changes, and why.",
 		pr.URL, pr.Author, pr.HeadSHA)
 }

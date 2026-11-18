@@ -204,8 +204,9 @@ func TestReviewOncePerHead(t *testing.T) {
 	if pushed := decide(t, pr, store, tuesday10); pushed.Kind != Request {
 		t.Fatalf("new head decision = %+v, want a fresh review request", pushed)
 	}
-	if !strings.Contains(decide(t, pr, store, tuesday10).Request.Brief, "Ignore linter") {
-		t.Fatal("review brief does not tell the reviewer to ignore linter failures")
+	brief := decide(t, pr, store, tuesday10).Request.Brief
+	if !strings.Contains(brief, "Ignore linter") || !strings.Contains(brief, "merge-order dependency is not a reason to only comment") {
+		t.Fatalf("review brief misses the lint or merge-order rule:\n%s", brief)
 	}
 	pr.Repo = "acme/platform-dev"
 	skipped := decide(t, pr, store, tuesday10, func(c *config.Config) { c.Reviews.SkipRepos = []string{"ACME/platform-dev"} })
