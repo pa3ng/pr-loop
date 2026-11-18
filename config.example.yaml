@@ -1,0 +1,47 @@
+# Copy to ~/.config/pr-loop/config.yaml.
+
+# observe: classify PRs and write the desk with "would ..." lines; post and send nothing.
+# act: rerun CI, send requests to firstmate, nudge reviewers, ask desk questions.
+mode: observe
+me: pa3ng
+orgs: [moovfinancial]
+fmHome: ~/github.com/pa3ng/firstmate
+# Logins GitHub does not mark as bots but that are.
+bots: [moov-review-bot, moov-bot]
+# Check names (regexps) whose failures never count as red CI.
+ignoreChecks: []
+
+fixes:
+  enabled: true
+  rerunBeforeFix: true
+  maxPerPR: 3
+  # Only route fixes for PRs that carry an agent-trace footer.
+  requireTrace: true
+
+nudges:
+  enabled: true
+  after: 4h
+  gap: 72h
+  maxAuto: 2
+  tagTeams: false
+  workingHours:
+    timeZone: America/Chicago
+    start: 9
+    end: 17
+    weekdaysOnly: true
+  # {who} becomes the @-mentions. Wording rotates so no two nudges in a row match.
+  firstLook:
+    - "{who} when you get a chance, could you take a look at this one?"
+    - "{who} mind giving this a look when you have a minute?"
+    - "{who} this one's ready for eyes whenever you're free"
+    - "{who} any chance you could review this today?"
+  lookAgain:
+    - "{who} addressed the comments, mind taking another look?"
+    - "{who} updated per your feedback, could you have another pass?"
+    - "{who} pushed changes for your comments, take another look when you can?"
+
+reviews:
+  enabled: true
+  level: L0 # review locally, post nothing; the only rung built so far
+  maxPerTick: 2
+  reviewedWithinDays: 14
