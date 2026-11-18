@@ -4,6 +4,7 @@ package policy
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -194,6 +195,9 @@ func review(in Input) Decision {
 	if !in.Config.Reviews.Enabled {
 		return Decision{Status: "review requested; reviewer agent is off"}
 	}
+	if slices.ContainsFunc(in.Config.Reviews.SkipRepos, func(repo string) bool { return strings.EqualFold(repo, pr.Repo) }) {
+		return Decision{Status: "repo skipped for agent reviews"}
+	}
 	key := ledger.Key(pr.URL, "review", pr.HeadSHA)
 	if in.Store.Done(key) {
 		return Decision{Status: "reviewed at " + short(pr.HeadSHA)}
@@ -357,6 +361,7 @@ func repliesBrief(pr gh.PR, threads []gh.Thread) string {
 func reviewBrief(pr gh.PR) string {
 	return fmt.Sprintf("Review PR %s by %s at head %s with the /review skill.\n"+
 		"Read only: post nothing on GitHub and approve nothing.\n"+
+		"Judge whether the diff itself is sound. Ignore linter, formatting and lint-check CI failures; never request changes for them.\n"+
 		"Write the findings to your report, blocking issues first, each with file:line, then end with one recommendation: approve, comment, or request changes, and why.",
 		pr.URL, pr.Author, pr.HeadSHA)
 }

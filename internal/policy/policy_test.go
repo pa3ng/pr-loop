@@ -204,6 +204,14 @@ func TestReviewOncePerHead(t *testing.T) {
 	if pushed := decide(t, pr, store, tuesday10); pushed.Kind != Request {
 		t.Fatalf("new head decision = %+v, want a fresh review request", pushed)
 	}
+	if !strings.Contains(decide(t, pr, store, tuesday10).Request.Brief, "Ignore linter") {
+		t.Fatal("review brief does not tell the reviewer to ignore linter failures")
+	}
+	pr.Repo = "acme/platform-dev"
+	skipped := decide(t, pr, store, tuesday10, func(c *config.Config) { c.Reviews.SkipRepos = []string{"ACME/platform-dev"} })
+	if skipped.Kind != None {
+		t.Fatalf("skipped repo decision = %+v, want none", skipped)
+	}
 }
 
 func writeFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o644) }

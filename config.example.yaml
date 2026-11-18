@@ -44,4 +44,5 @@ reviews:
   enabled: true
   level: L0 # review locally, post nothing; the only rung built so far
   maxPerTick: 2
+  skipRepos: [moovfinancial/platform-dev]
   reviewedWithinDays: 14

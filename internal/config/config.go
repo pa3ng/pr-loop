@@ -82,6 +82,8 @@ type Reviews struct {
 	Enabled bool `yaml:"enabled"`
 	// Level is the trust ladder rung. Only L0 (review locally, post nothing) exists today.
 	Level string `yaml:"level"`
+	// SkipRepos (owner/name) never get agent reviews.
+	SkipRepos []string `yaml:"skipRepos"`
 	// MaxPerTick caps new review requests per tick, so a backlog arrives gradually.
 	MaxPerTick int `yaml:"maxPerTick"`
 	// ReviewedWithinDays bounds which PRs the captain already reviewed are
