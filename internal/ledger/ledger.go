@@ -86,6 +86,7 @@ type PRMemory struct {
 	LastErrorAt  time.Time   `json:"lastErrorAt,omitzero"`
 	MergeQueued  string      `json:"mergeQueued,omitempty"` // head at which auto-merge was enabled
 	ReviewedHead string      `json:"reviewedHead,omitempty"`
+	LastSeen     time.Time   `json:"lastSeen,omitzero"`
 }
 
 // Store is the whole ledger file.
@@ -190,24 +191,35 @@ func (s *Store) NextTemplate(kind string, count int) int {
 	return i
 }
 
-// Prune forgets PRs that are no longer open, and old finished requests and
-// questions.
+// forgetAfter is how long a PR must be missing from snapshots before the
+// loop forgets it. One empty or partial GitHub search must not wipe the
+// ledger, or the loop would repeat actions once the PR reappears.
+const forgetAfter = time.Hour
+
+// Prune forgets PRs that have been gone from snapshots for forgetAfter, and
+// drops finished requests and questions after a week.
 func (s *Store) Prune(open map[string]bool, now time.Time) {
-	prOf := func(key string) string { url, _, _ := strings.Cut(key, "|"); return url }
-	for key := range s.Actions {
-		if !open[prOf(key)] {
-			delete(s.Actions, key)
+	gone := map[string]bool{}
+	for url := range open {
+		s.PR(url).LastSeen = now
+	}
+	for url, mem := range s.PRs {
+		if !open[url] && now.Sub(mem.LastSeen) >= forgetAfter {
+			gone[url] = true
+			delete(s.PRs, url)
 		}
 	}
-	for url := range s.PRs {
-		if !open[url] {
-			delete(s.PRs, url)
+	isGone := func(url string) bool { _, known := s.PRs[url]; return gone[url] || !known }
+	prOf := func(key string) string { url, _, _ := strings.Cut(key, "|"); return url }
+	for key := range s.Actions {
+		if isGone(prOf(key)) {
+			delete(s.Actions, key)
 		}
 	}
 	const keep = 7 * 24 * time.Hour
 	var requests []*Request
 	for _, r := range s.Requests {
-		if r.Open() && !open[r.PRURL] {
+		if r.Open() && isGone(r.PRURL) {
 			r.Skipped = "PR is no longer open"
 		}
 		if r.Open() || now.Sub(r.CreatedAt) < keep {
@@ -217,7 +229,7 @@ func (s *Store) Prune(open map[string]bool, now time.Time) {
 	s.Requests = requests
 	var questions []*Question
 	for _, q := range s.Questions {
-		if q.Pending() && !open[q.PRURL] {
+		if q.Pending() && isGone(q.PRURL) {
 			q.Closed = "PR is no longer open"
 		}
 		if q.Pending() || now.Sub(q.AskedAt) < keep {
