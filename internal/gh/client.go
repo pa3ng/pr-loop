@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -30,10 +32,37 @@ type SnapshotQuery struct {
 	ReviewedSince time.Time
 }
 
-// CLI implements Client with the gh command.
-type CLI struct{}
+// CLI implements Client with the gh command. The zero value runs the real gh.
+type CLI struct {
+	// Exec runs gh with args; nil runs the gh binary (tests inject a fake).
+	Exec func(ctx context.Context, args ...string) ([]byte, error)
+	// Sleep waits between retries; nil waits on a timer that honors ctx.
+	Sleep func(ctx context.Context, d time.Duration) error
+}
 
-func (CLI) run(ctx context.Context, args ...string) ([]byte, error) {
+// retryDelays are the waits before the second and third attempt of a call
+// that failed for a reason worth retrying.
+var retryDelays = []time.Duration{time.Second, 3 * time.Second}
+
+// run calls gh, retrying transient failures. Use it only for calls that are
+// safe to repeat.
+func (c CLI) run(ctx context.Context, args ...string) ([]byte, error) {
+	for attempt := 0; ; attempt++ {
+		out, err := c.runOnce(ctx, args...)
+		if err == nil || attempt >= len(retryDelays) || ctx.Err() != nil || !Transient(err) {
+			return out, err
+		}
+		log.Printf("retrying in %s after: %v", retryDelays[attempt], err)
+		if err := c.sleep(ctx, retryDelays[attempt]); err != nil {
+			return nil, fmt.Errorf("waiting to retry: %w", err)
+		}
+	}
+}
+
+func (c CLI) runOnce(ctx context.Context, args ...string) ([]byte, error) {
+	if c.Exec != nil {
+		return c.Exec(ctx, args...)
+	}
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -44,9 +73,50 @@ func (CLI) run(ctx context.Context, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+func (c CLI) sleep(ctx context.Context, d time.Duration) error {
+	if c.Sleep != nil {
+		return c.Sleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+var httpStatus = regexp.MustCompile(`HTTP (\d{3})`)
+
+// Transient reports whether a gh failure is worth retrying: a network error,
+// a GitHub 5xx or timeout, or a rate limit. Auth and validation errors (other
+// 4xx) are not; repeating them cannot help.
+func Transient(err error) bool {
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "secondary rate limit") || strings.Contains(msg, "abuse detection") {
+		return true
+	}
+	if m := httpStatus.FindStringSubmatch(err.Error()); m != nil {
+		return m[1][0] == '5' || m[1] == "429"
+	}
+	for _, s := range []string{
+		"read tcp", "write tcp", "dial tcp", "connection reset", "connection refused", "broken pipe",
+		"i/o timeout", "tls handshake timeout", "timeout awaiting", "unexpected eof", "no such host",
+		"bad gateway", "gateway timeout", "service unavailable",
+		"something went wrong while executing your query", // GraphQL's timeout message
+	} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // Comment posts a PR conversation comment.
 func (c CLI) Comment(ctx context.Context, prURL, body string) error {
-	if _, err := c.run(ctx, "pr", "comment", prURL, "--body", body); err != nil {
+	// Not retried: a comment that timed out may still have posted.
+	if _, err := c.runOnce(ctx, "pr", "comment", prURL, "--body", body); err != nil {
 		return fmt.Errorf("commenting on %s: %w", prURL, err)
 	}
 	return nil
@@ -126,9 +196,6 @@ func (c CLI) search(ctx context.Context, search string, q SnapshotQuery) ([]PR, 
 			args = append(args, "-f", "cursor="+cursor)
 		}
 		out, err := c.run(ctx, args...)
-		if err != nil && strings.Contains(err.Error(), "HTTP 50") {
-			out, err = c.run(ctx, args...) // GitHub's GraphQL search times out now and then
-		}
 		if err != nil {
 			return nil, fmt.Errorf("searching %q: %w", search, err)
 		}

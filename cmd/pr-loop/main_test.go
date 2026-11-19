@@ -94,3 +94,16 @@ func TestRequestsPrintsAnEmptyList(t *testing.T) {
 		t.Fatalf("requests printed %q, want []", out)
 	}
 }
+
+func TestLogLinesStartWithAUTCTimestamp(t *testing.T) {
+	var out bytes.Buffer
+	at := time.Date(2026, 11, 19, 17, 5, 17, 0, time.FixedZone("CST", -6*3600))
+	w := logWriter{&out, func() time.Time { return at }}
+	if _, err := w.Write([]byte("taking snapshot: gh api graphql: exit status 1:\nmore detail\n")); err != nil {
+		t.Fatal(err)
+	}
+	want := "2026-11-19T23:05:17Z pr-loop: taking snapshot: gh api graphql: exit status 1: more detail\n"
+	if out.String() != want {
+		t.Fatalf("log line = %q, want %q", out.String(), want)
+	}
+}

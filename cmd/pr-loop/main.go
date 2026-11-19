@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -30,10 +31,27 @@ import (
 )
 
 func main() {
+	log.SetFlags(0)
+	log.SetOutput(logWriter{os.Stderr, time.Now})
 	if err := run(os.Args[1:], os.Stdout, gh.CLI{}); err != nil {
-		fmt.Fprintln(os.Stderr, "pr-loop:", err)
+		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// logWriter turns each log message into one line that starts with an RFC3339
+// UTC timestamp, so the launchd log says when each failure happened.
+type logWriter struct {
+	w   io.Writer
+	now func() time.Time
+}
+
+func (l logWriter) Write(p []byte) (int, error) {
+	msg := strings.ReplaceAll(strings.TrimSpace(string(p)), "\n", " ")
+	if _, err := fmt.Fprintf(l.w, "%s pr-loop: %s\n", l.now().UTC().Format(time.RFC3339), msg); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 func run(args []string, stdout io.Writer, github gh.Client) error {
@@ -144,7 +162,7 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 		}
 		prs, snapErr := l.Snapshot(ctx)
 		if err := update(dir, func(store *ledger.Store) error { return l.Apply(ctx, store, prs, snapErr) }); err != nil {
-			fmt.Fprintln(os.Stderr, "pr-loop: answer recorded, but the follow-up tick failed:", err)
+			log.Printf("answer recorded, but the follow-up tick failed: %v", err)
 		}
 		return nil
 	default:
