@@ -32,6 +32,23 @@ type View struct {
 	FMData    string // firstmate data dir, to point at review reports
 }
 
+// showDoneFor is how long a finished or skipped request stays on the desk.
+// The ledger keeps it longer.
+const showDoneFor = 24 * time.Hour
+
+// recent reports whether a request belongs on the desk: still waiting or
+// being worked, or finished or skipped within showDoneFor.
+func recent(r *ledger.Request, now time.Time) bool {
+	switch {
+	case r.Skipped != "":
+		return now.Sub(r.SkippedAt) < showDoneFor
+	case !r.FinishedAt.IsZero():
+		return now.Sub(r.FinishedAt) < showDoneFor
+	default:
+		return true
+	}
+}
+
 // Render returns the desk as markdown.
 func Render(v View) string {
 	var b strings.Builder
@@ -64,10 +81,13 @@ func Render(v View) string {
 	b.WriteString("\n## Requests to firstmate\n\n")
 	listed := false
 	for _, r := range v.Store.Requests {
+		if !recent(r, v.UpdatedAt) {
+			continue
+		}
 		line := ""
 		switch {
 		case r.Skipped != "":
-			continue
+			line = "skipped: " + r.Skipped
 		case r.Open():
 			line = "waiting for firstmate"
 		case !r.FinishedAt.IsZero():
