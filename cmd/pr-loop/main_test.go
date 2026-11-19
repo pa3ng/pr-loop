@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,10 +22,13 @@ import (
 type fakeGitHub struct {
 	gh.Client
 	states map[string]string
+	mu     sync.Mutex
 	asked  []string
 }
 
 func (f *fakeGitHub) PRState(_ context.Context, url string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.asked = append(f.asked, url)
 	switch state := f.states[url]; state {
 	case "":

@@ -22,6 +22,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pa3ng/pr-loop/internal/config"
@@ -79,8 +80,8 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 
-	// Network calls happen outside the ledger lock, and read-only commands
-	// never take it, so nothing waits on a tick's GitHub calls.
+	// The snapshot runs before the ledger is locked, and read-only commands
+	// never take the lock, so nothing waits on a tick's GitHub search.
 	switch cmd {
 	case "tick":
 		prs, snapErr := l.Snapshot(ctx)
@@ -201,26 +202,41 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 	}
 }
 
+// stateCheckBudget bounds the PR state checks in requests and claim, so a
+// caller with a short timeout still gets an answer when GitHub is slow.
+const stateCheckBudget = 3 * time.Second
+
 // closedPRs maps each URL whose PR is no longer open to a skip reason ("pr
-// merged" or "pr closed"). A PR whose state cannot be read counts as open:
-// a GitHub hiccup must not drop work.
+// merged" or "pr closed"). It checks the PRs in parallel within
+// stateCheckBudget. A PR whose state cannot be read counts as open: a GitHub
+// hiccup must not drop work.
 func closedPRs(ctx context.Context, github gh.Client, urls []string) map[string]string {
-	gone := map[string]string{}
-	seen := map[string]bool{}
+	ctx, cancel := context.WithTimeout(ctx, stateCheckBudget)
+	defer cancel()
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		gone = map[string]string{}
+		seen = map[string]bool{}
+	)
 	for _, url := range urls {
 		if seen[url] {
 			continue
 		}
 		seen[url] = true
-		state, err := github.PRState(ctx, url)
-		if err != nil {
-			log.Printf("assuming %s is open: %v", url, err)
-			continue
-		}
-		if state != "OPEN" {
-			gone[url] = "pr " + strings.ToLower(state)
-		}
+		wg.Go(func() {
+			state, err := github.PRState(ctx, url)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err != nil:
+				log.Printf("assuming %s is open: %v", url, err)
+			case state != "OPEN":
+				gone[url] = "pr " + strings.ToLower(state)
+			}
+		})
 	}
+	wg.Wait()
 	return gone
 }
 
