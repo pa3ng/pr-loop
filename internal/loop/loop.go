@@ -47,14 +47,26 @@ type tracked struct {
 	footer trace.Footer
 }
 
-// Tick runs once against a locked store.
+// Tick runs once against a locked store: Snapshot, then Apply.
 func (l *Loop) Tick(ctx context.Context, store *ledger.Store) error {
+	prs, err := l.Snapshot(ctx)
+	return l.Apply(ctx, store, prs, err)
+}
+
+// Snapshot fetches every open PR the loop follows. It needs no ledger, so a
+// caller takes it before locking and keeps the lock short.
+func (l *Loop) Snapshot(ctx context.Context) ([]gh.PR, error) {
+	return l.GitHub.Snapshot(ctx, gh.SnapshotQuery{
+		Me: l.Config.Me, Orgs: l.Config.Orgs, Bots: l.Config.Bots,
+		ReviewedSince: l.Now().AddDate(0, 0, -l.Config.Reviews.ReviewedWithinDays),
+	})
+}
+
+// Apply runs the rest of a tick against a locked store, given the result of
+// Snapshot. A snapshot error is shown on the desk and returned.
+func (l *Loop) Apply(ctx context.Context, store *ledger.Store, prs []gh.PR, err error) error {
 	now := l.Now()
 	act := l.Config.Mode == config.ModeAct
-	prs, err := l.GitHub.Snapshot(ctx, gh.SnapshotQuery{
-		Me: l.Config.Me, Orgs: l.Config.Orgs, Bots: l.Config.Bots,
-		ReviewedSince: now.AddDate(0, 0, -l.Config.Reviews.ReviewedWithinDays),
-	})
 	if err != nil {
 		if deskErr := l.writeDesk(store, nil, now, err.Error()); deskErr != nil {
 			return fmt.Errorf("taking snapshot: %w (and writing desk: %v)", err, deskErr)

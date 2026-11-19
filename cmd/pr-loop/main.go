@@ -17,6 +17,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -29,13 +30,13 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout, gh.CLI{}); err != nil {
 		fmt.Fprintln(os.Stderr, "pr-loop:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(args []string, stdout io.Writer, github gh.Client) error {
 	fs := flag.NewFlagSet("pr-loop", flag.ContinueOnError)
 	configPath := fs.String("config", config.DefaultPath(), "config file")
 	if err := fs.Parse(args); err != nil {
@@ -50,56 +51,51 @@ func run(args []string) error {
 		return fmt.Errorf("loading config: %w", err)
 	}
 	cmd, rest := args[0], args[1:]
-
-	if cmd == "desk" && !(len(rest) == 1 && rest[0] == "--ack") {
-		raw, err := os.ReadFile(loop.DeskPath(cfg))
-		if err != nil {
-			return fmt.Errorf("reading desk: %w", err)
-		}
-		fmt.Print(string(raw))
-		return nil
-	}
-
-	// A periodic tick skips when another process holds the ledger; everything
-	// else waits its turn.
-	file, err := ledger.Open(loop.LedgerDir(cfg), cmd != "tick" && cmd != "pending")
-	if errors.Is(err, ledger.ErrBusy) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("opening ledger: %w", err)
-	}
-	defer file.Close()
-	store, err := file.Load()
-	if err != nil {
-		return fmt.Errorf("loading ledger: %w", err)
-	}
+	dir := loop.LedgerDir(cfg)
 
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("finding own path: %w", err)
 	}
-	l := &loop.Loop{Config: cfg, GitHub: gh.CLI{}, Now: time.Now, CheckCommand: shellQuote(self) + " --config " + shellQuote(*configPath)}
+	l := &loop.Loop{Config: cfg, GitHub: github, Now: time.Now, CheckCommand: shellQuote(self) + " --config " + shellQuote(*configPath)}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 
+	// Network calls happen outside the ledger lock, and read-only commands
+	// never take it, so nothing waits on a tick's GitHub calls.
 	switch cmd {
 	case "tick":
-		tickErr := l.Tick(ctx, store)
-		if err := file.Save(store); err != nil {
-			return fmt.Errorf("saving ledger: %w", err)
-		}
-		return tickErr
+		prs, snapErr := l.Snapshot(ctx)
+		return update(dir, func(store *ledger.Store) error { return l.Apply(ctx, store, prs, snapErr) })
 	case "pending":
-		return pending(cfg, store)
-	case "desk": // --ack
-		for _, q := range store.Questions {
-			if q.Pending() {
-				q.Notified = true
-			}
+		store, err := ledger.Read(dir)
+		if err != nil {
+			return fmt.Errorf("reading ledger: %w", err)
 		}
+		return pending(stdout, cfg, store)
+	case "desk":
+		if !(len(rest) == 1 && rest[0] == "--ack") {
+			raw, err := os.ReadFile(loop.DeskPath(cfg))
+			if err != nil {
+				return fmt.Errorf("reading desk: %w", err)
+			}
+			fmt.Fprint(stdout, string(raw))
+			return nil
+		}
+		return update(dir, func(store *ledger.Store) error {
+			for _, q := range store.Questions {
+				if q.Pending() {
+					q.Notified = true
+				}
+			}
+			return nil
+		})
 	case "requests":
-		var open []*ledger.Request
+		store, err := ledger.Read(dir)
+		if err != nil {
+			return fmt.Errorf("reading ledger: %w", err)
+		}
+		open := []*ledger.Request{}
 		for _, r := range store.Requests {
 			if r.Open() {
 				open = append(open, r)
@@ -109,47 +105,71 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("encoding requests: %w", err)
 		}
-		fmt.Println(string(out))
+		fmt.Fprintln(stdout, string(out))
 		return nil
 	case "claim", "skip":
 		if len(rest) < 2 {
 			return fmt.Errorf("usage: pr-loop %s <request> <task-id|reason>", cmd)
 		}
-		r, err := store.Request(rest[0])
-		if err != nil {
-			return fmt.Errorf("finding request: %w", err)
-		}
-		if !r.Open() {
-			return fmt.Errorf("request %s is already claimed or skipped", r.ID)
-		}
-		if cmd == "claim" {
-			r.ClaimedBy, r.ClaimedAt = rest[1], time.Now()
-		} else {
-			r.Skipped = strings.Join(rest[1:], " ")
-		}
+		return update(dir, func(store *ledger.Store) error {
+			r, err := store.Request(rest[0])
+			if err != nil {
+				return fmt.Errorf("finding request: %w", err)
+			}
+			if !r.Open() {
+				return fmt.Errorf("request %s is already claimed or skipped", r.ID)
+			}
+			if cmd == "claim" {
+				r.ClaimedBy, r.ClaimedAt = rest[1], time.Now()
+			} else {
+				r.Skipped = strings.Join(rest[1:], " ")
+			}
+			return nil
+		})
 	case "finish":
 		if len(rest) != 1 {
 			return errors.New("usage: pr-loop finish <request>")
 		}
-		r, err := store.Request(rest[0])
-		if err != nil {
-			return fmt.Errorf("finding request: %w", err)
-		}
-		r.FinishedAt = time.Now()
+		return update(dir, func(store *ledger.Store) error {
+			r, err := store.Request(rest[0])
+			if err != nil {
+				return fmt.Errorf("finding request: %w", err)
+			}
+			r.FinishedAt = time.Now()
+			return nil
+		})
 	case "answer":
-		if err := answer(store, rest); err != nil {
+		if err := update(dir, func(store *ledger.Store) error { return answer(store, rest) }); err != nil {
 			return err
 		}
-		if err := l.Tick(ctx, store); err != nil {
+		prs, snapErr := l.Snapshot(ctx)
+		if err := update(dir, func(store *ledger.Store) error { return l.Apply(ctx, store, prs, snapErr) }); err != nil {
 			fmt.Fprintln(os.Stderr, "pr-loop: answer recorded, but the follow-up tick failed:", err)
 		}
+		return nil
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
 	}
+}
+
+// update locks the ledger for one load-change-save. It saves even when change
+// returns an error, because a tick that fails part way still records what it
+// did.
+func update(dir string, change func(*ledger.Store) error) error {
+	file, err := ledger.Open(dir, true)
+	if err != nil {
+		return fmt.Errorf("opening ledger: %w", err)
+	}
+	defer file.Close()
+	store, err := file.Load()
+	if err != nil {
+		return fmt.Errorf("loading ledger: %w", err)
+	}
+	changeErr := change(store)
 	if err := file.Save(store); err != nil {
 		return fmt.Errorf("saving ledger: %w", err)
 	}
-	return nil
+	return changeErr
 }
 
 func answer(store *ledger.Store, args []string) error {
@@ -183,7 +203,7 @@ func answer(store *ledger.Store, args []string) error {
 
 // pending prints one line when firstmate has work, and nothing otherwise
 // (firstmate's check-script contract).
-func pending(cfg config.Config, store *ledger.Store) error {
+func pending(stdout io.Writer, cfg config.Config, store *ledger.Store) error {
 	if cfg.Mode != config.ModeAct {
 		return nil
 	}
@@ -199,7 +219,7 @@ func pending(cfg config.Config, store *ledger.Store) error {
 		}
 	}
 	if requests+questions > 0 {
-		fmt.Printf("pr-loop: %d requests, %d new desk questions\n", requests, questions)
+		fmt.Fprintf(stdout, "pr-loop: %d requests, %d new desk questions\n", requests, questions)
 	}
 	return nil
 }

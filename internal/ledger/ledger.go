@@ -1,7 +1,9 @@
 // Package ledger is the loop's memory: which actions it already took (so it
 // never acts twice on the same commit), the requests it handed to firstmate,
-// and the numbered questions on the captain's desk. It is one JSON file,
-// guarded by a file lock so a launchd tick and a CLI answer never interleave.
+// and the numbered questions on the captain's desk. It is one JSON file.
+// Writers take a file lock for a short load-modify-save so a launchd tick and
+// a CLI answer never interleave; readers skip the lock, which is safe because
+// every save replaces the file with a rename.
 package ledger
 
 import (
@@ -280,11 +282,20 @@ func (f *File) Close() error {
 	return nil
 }
 
-func (f *File) path() string { return filepath.Join(f.dir, "ledger.json") }
+func (f *File) path() string { return ledgerPath(f.dir) }
+
+func ledgerPath(dir string) string { return filepath.Join(dir, "ledger.json") }
 
 // Load reads the store, or returns an empty one on first run.
-func (f *File) Load() (*Store, error) {
-	raw, err := os.ReadFile(f.path())
+func (f *File) Load() (*Store, error) { return load(f.path()) }
+
+// Read returns the store in dir without taking the lock, for commands that
+// only look. It never waits on a tick and never sees a half-written file,
+// because saves rename a complete temp file into place.
+func Read(dir string) (*Store, error) { return load(ledgerPath(dir)) }
+
+func load(path string) (*Store, error) {
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return newStore(), nil
 	}
@@ -308,13 +319,27 @@ func (f *File) Save(s *Store) error {
 	return WriteAtomic(f.path(), raw)
 }
 
-// WriteAtomic writes a file through a temp file and rename.
+// WriteAtomic writes a file through a temp file and rename, so a reader sees
+// either the old content or the new, never part of it.
 func WriteAtomic(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("creating temp file for %s: %w", path, err)
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(tmp, 0o644)
+	}
+	if err != nil {
+		os.Remove(tmp)
 		return fmt.Errorf("writing %s: %w", tmp, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
 		return fmt.Errorf("renaming %s: %w", tmp, err)
 	}
 	return nil
