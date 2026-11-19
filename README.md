@@ -69,8 +69,8 @@ pr-loop desk [--ack]                 print the desk; --ack marks questions relay
 pr-loop answer <q> <option> [note]   a note wins over the option and goes to firstmate
 pr-loop answer <q> <note...>
 pr-loop pending                      firstmate watcher hook
-pr-loop requests                     open requests (JSON)
-pr-loop claim <request> <task-id>
+pr-loop requests                     open requests (JSON); skips merged/closed PRs
+pr-loop claim <request> <task-id>    refuses a merged/closed PR
 pr-loop skip <request> <reason>
 pr-loop finish <request>
 ```

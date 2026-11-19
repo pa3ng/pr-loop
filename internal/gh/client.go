@@ -20,6 +20,8 @@ type Client interface {
 	RerunFailed(ctx context.Context, repo string, runID int64) error
 	UpdateBranch(ctx context.Context, prURL string) error
 	EnableAutoMerge(ctx context.Context, prURL, method string) error
+	// PRState returns OPEN, CLOSED or MERGED.
+	PRState(ctx context.Context, prURL string) (string, error)
 }
 
 // SnapshotQuery scopes the snapshot.
@@ -144,6 +146,15 @@ func (c CLI) EnableAutoMerge(ctx context.Context, prURL, method string) error {
 		return fmt.Errorf("enabling auto-merge on %s: %w", prURL, err)
 	}
 	return nil
+}
+
+// PRState returns the PR's state: OPEN, CLOSED or MERGED.
+func (c CLI) PRState(ctx context.Context, prURL string) (string, error) {
+	out, err := c.run(ctx, "pr", "view", prURL, "--json", "state", "--jq", ".state")
+	if err != nil {
+		return "", fmt.Errorf("reading state of %s: %w", prURL, err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // Snapshot returns every open PR the captain authored, plus every open PR

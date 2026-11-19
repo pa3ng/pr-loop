@@ -35,7 +35,11 @@ type Request struct {
 	ClaimedAt  time.Time `json:"claimedAt,omitzero"`
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 	Skipped    string    `json:"skipped,omitempty"` // why firstmate declined it
+	SkippedAt  time.Time `json:"skippedAt,omitzero"`
 }
+
+// Skip retires the request without work, saying why.
+func (r *Request) Skip(reason string, now time.Time) { r.Skipped, r.SkippedAt = reason, now }
 
 // Open reports whether firstmate still owes this request a claim.
 func (r *Request) Open() bool { return r.ClaimedBy == "" && r.Skipped == "" }
@@ -222,7 +226,7 @@ func (s *Store) Prune(open map[string]bool, now time.Time) {
 	var requests []*Request
 	for _, r := range s.Requests {
 		if r.Open() && isGone(r.PRURL) {
-			r.Skipped = "PR is no longer open"
+			r.Skip("PR is no longer open", now)
 		}
 		if r.Open() || now.Sub(r.CreatedAt) < keep {
 			requests = append(requests, r)

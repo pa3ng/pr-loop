@@ -34,6 +34,7 @@ func (f *fakeGitHub) UpdateBranch(_ context.Context, url string) error {
 	f.updated = append(f.updated, url)
 	return nil
 }
+func (f *fakeGitHub) PRState(context.Context, string) (string, error) { return "OPEN", nil }
 func (f *fakeGitHub) EnableAutoMerge(_ context.Context, url, method string) error {
 	f.autoMerged = append(f.autoMerged, url+" "+method)
 	return nil

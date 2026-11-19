@@ -113,9 +113,26 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 		if err != nil {
 			return fmt.Errorf("reading ledger: %w", err)
 		}
-		open := []*ledger.Request{}
+		var urls []string
 		for _, r := range store.Requests {
 			if r.Open() {
+				urls = append(urls, r.PRURL)
+			}
+		}
+		// A PR can merge between the tick that asked and firstmate reading
+		// the request; those requests are retired, not handed out.
+		gone := closedPRs(ctx, github, urls)
+		if len(gone) > 0 {
+			// Recording the skips must not wait on a writer either; the next
+			// read records them if this one finds the ledger busy.
+			err := updateIfFree(dir, func(store *ledger.Store) error { skipClosed(store, gone, time.Now()); return nil })
+			if err != nil {
+				return err
+			}
+		}
+		open := []*ledger.Request{}
+		for _, r := range store.Requests {
+			if r.Open() && gone[r.PRURL] == "" {
 				open = append(open, r)
 			}
 		}
@@ -129,6 +146,16 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 		if len(rest) < 2 {
 			return fmt.Errorf("usage: pr-loop %s <request> <task-id|reason>", cmd)
 		}
+		var gone map[string]string
+		if cmd == "claim" {
+			store, err := ledger.Read(dir)
+			if err != nil {
+				return fmt.Errorf("reading ledger: %w", err)
+			}
+			if r, err := store.Request(rest[0]); err == nil && r.Open() {
+				gone = closedPRs(ctx, github, []string{r.PRURL})
+			}
+		}
 		return update(dir, func(store *ledger.Store) error {
 			r, err := store.Request(rest[0])
 			if err != nil {
@@ -137,10 +164,14 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 			if !r.Open() {
 				return fmt.Errorf("request %s is already claimed or skipped", r.ID)
 			}
+			if reason := gone[r.PRURL]; reason != "" {
+				r.Skip(reason, time.Now())
+				return fmt.Errorf("request %s not claimed: %s (%s); marked skipped", r.ID, reason, r.PRURL)
+			}
 			if cmd == "claim" {
 				r.ClaimedBy, r.ClaimedAt = rest[1], time.Now()
 			} else {
-				r.Skipped = strings.Join(rest[1:], " ")
+				r.Skip(strings.Join(rest[1:], " "), time.Now())
 			}
 			return nil
 		})
@@ -170,11 +201,56 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 	}
 }
 
+// closedPRs maps each URL whose PR is no longer open to a skip reason ("pr
+// merged" or "pr closed"). A PR whose state cannot be read counts as open:
+// a GitHub hiccup must not drop work.
+func closedPRs(ctx context.Context, github gh.Client, urls []string) map[string]string {
+	gone := map[string]string{}
+	seen := map[string]bool{}
+	for _, url := range urls {
+		if seen[url] {
+			continue
+		}
+		seen[url] = true
+		state, err := github.PRState(ctx, url)
+		if err != nil {
+			log.Printf("assuming %s is open: %v", url, err)
+			continue
+		}
+		if state != "OPEN" {
+			gone[url] = "pr " + strings.ToLower(state)
+		}
+	}
+	return gone
+}
+
+// skipClosed skips the open requests whose PR is in gone.
+func skipClosed(store *ledger.Store, gone map[string]string, now time.Time) {
+	for _, r := range store.Requests {
+		if reason := gone[r.PRURL]; reason != "" && r.Open() {
+			r.Skip(reason, now)
+		}
+	}
+}
+
 // update locks the ledger for one load-change-save. It saves even when change
 // returns an error, because a tick that fails part way still records what it
 // did.
 func update(dir string, change func(*ledger.Store) error) error {
-	file, err := ledger.Open(dir, true)
+	return locked(dir, true, change)
+}
+
+// updateIfFree is update that does nothing when another process holds the
+// ledger.
+func updateIfFree(dir string, change func(*ledger.Store) error) error {
+	if err := locked(dir, false, change); err != nil && !errors.Is(err, ledger.ErrBusy) {
+		return err
+	}
+	return nil
+}
+
+func locked(dir string, wait bool, change func(*ledger.Store) error) error {
+	file, err := ledger.Open(dir, wait)
 	if err != nil {
 		return fmt.Errorf("opening ledger: %w", err)
 	}
