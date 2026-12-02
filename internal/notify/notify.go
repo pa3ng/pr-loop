@@ -18,16 +18,18 @@ type Note struct {
 	Text string
 }
 
-// infinitaryPrefix marks branches Infinitary tasks opened; Infinitary already
-// follows those pull requests itself, so a note would duplicate its own work.
+// infinitaryPrefix marks branches Infinitary tasks opened. Infinitary already
+// follows the captain's own pull requests on them, so a note would duplicate
+// that work. Review requests are the exception: they are always for someone
+// else's pull request, which Infinitary does not follow.
 const infinitaryPrefix = "inf/"
 
 // Notes lists one note per open request and per pending desk question, leaving
-// out pull requests on Infinitary's own branches.
+// out the captain's own pull requests on Infinitary's branches.
 func Notes(store *ledger.Store) []Note {
 	var out []Note
 	for _, r := range store.Requests {
-		if !r.Open() || strings.HasPrefix(r.Branch, infinitaryPrefix) {
+		if !r.Open() || (r.Kind != "review" && strings.HasPrefix(r.Branch, infinitaryPrefix)) {
 			continue
 		}
 		brief, _, _ := strings.Cut(r.Brief, "\n")
@@ -57,7 +59,12 @@ func Notes(store *ledger.Store) []Note {
 func Send(ctx context.Context, command string, notes []Note, run func(ctx context.Context, name string, args ...string) error) error {
 	if run == nil {
 		run = func(ctx context.Context, name string, args ...string) error {
-			return exec.CommandContext(ctx, name, args...).Run()
+			out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+			if err != nil {
+				// The command explains refusals (NO_CHANNEL, off, bad id) on its output.
+				return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
 		}
 	}
 	for _, n := range notes {
