@@ -88,6 +88,16 @@ Run observe mode for a while and compare the desk with reality. Then set
 watcher wakes on requests and new questions. The watcher must be armed for
 that to happen.
 
+### Infinitary inbox (optional)
+
+Set `infinitary:` to the full path of `infinitary-axi` and, in act mode, each
+tick sends one `infinitary-axi note --source pr-loop --request-id <id>` per open
+request and per pending desk question. The id is stable, so Infinitary records a
+repeat once and a tick that fails to send retries on the next. Pull requests on
+`inf/` branches are skipped: Infinitary's own tasks already follow those. Entries
+written before the ledger recorded branches have none, so they are still noted.
+The Infinitary command must be on in Infinitary's Settings, Integrations.
+
 The traceability footer and session pinning come from the
 `moov-pr-workflow-firstmate` skill and the firstmate fork
 (`fm-brief.sh --pr-fix`, `fm-session-lib.sh`).

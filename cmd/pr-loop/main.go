@@ -29,6 +29,7 @@ import (
 	"github.com/pa3ng/pr-loop/internal/gh"
 	"github.com/pa3ng/pr-loop/internal/ledger"
 	"github.com/pa3ng/pr-loop/internal/loop"
+	"github.com/pa3ng/pr-loop/internal/notify"
 )
 
 func main() {
@@ -85,7 +86,19 @@ func run(args []string, stdout io.Writer, github gh.Client) error {
 	switch cmd {
 	case "tick":
 		prs, snapErr := l.Snapshot(ctx)
-		return update(dir, func(store *ledger.Store) error { return l.Apply(ctx, store, prs, snapErr) })
+		if err := update(dir, func(store *ledger.Store) error { return l.Apply(ctx, store, prs, snapErr) }); err != nil {
+			return err
+		}
+		if cfg.Mode == config.ModeAct && cfg.Infinitary != "" {
+			store, err := ledger.Read(dir)
+			if err != nil {
+				return fmt.Errorf("reading ledger: %w", err)
+			}
+			if err := notify.Send(ctx, cfg.Infinitary, notify.Notes(store), nil); err != nil {
+				log.Print(err) // the inbox dedups by id, so the next tick retries safely
+			}
+		}
+		return nil
 	case "pending":
 		store, err := ledger.Read(dir)
 		if err != nil {

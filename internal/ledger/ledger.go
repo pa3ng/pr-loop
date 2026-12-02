@@ -25,6 +25,7 @@ type Request struct {
 	PRURL     string    `json:"prUrl"`
 	Repo      string    `json:"repo"`
 	Head      string    `json:"head"`
+	Branch    string    `json:"branch,omitempty"`  // PR head branch; empty in entries written before it was recorded
 	Session   string    `json:"session,omitempty"` // builder session to resume, empty for a cold start
 	Task      string    `json:"task,omitempty"`    // builder's firstmate task ID
 	Risk      string    `json:"risk,omitempty"`
@@ -59,6 +60,7 @@ type Question struct {
 	Kind     string    `json:"kind"` // merge, fix-cap, nudge
 	PRURL    string    `json:"prUrl"`
 	Head     string    `json:"head"`
+	Branch   string    `json:"branch,omitempty"` // PR head branch; empty in entries written before it was recorded
 	Text     string    `json:"text"`
 	Options  []string  `json:"options"`
 	AskedAt  time.Time `json:"askedAt"`

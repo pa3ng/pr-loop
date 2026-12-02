@@ -179,7 +179,7 @@ func (l *Loop) applyAnswers(ctx context.Context, store *ledger.Store, byURL map[
 		}
 		if q.Answer.Note != "" {
 			store.AddRequest(ledger.Request{
-				Kind: "captain-note", PRURL: q.PRURL, Repo: t.pr.Repo, Head: t.pr.HeadSHA,
+				Kind: "captain-note", PRURL: q.PRURL, Repo: t.pr.Repo, Head: t.pr.HeadSHA, Branch: t.pr.HeadRef,
 				Session: t.footer.Session, Task: t.footer.Task, Risk: string(t.footer.Risk), CreatedAt: now,
 				Brief: fmt.Sprintf("The captain answered desk question %d with a note instead of an option.\nQuestion: %s\nOptions: %v\nNote: %s\nAct on the note for PR %s.",
 					q.Number, q.Text, q.Options, q.Answer.Note, q.PRURL),

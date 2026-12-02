@@ -46,3 +46,7 @@ reviews:
   maxPerTick: 2
   skipRepos: [moovfinancial/platform-dev]
   reviewedWithinDays: 14
+
+# Full path of infinitary-axi. Set, act mode notes each open request and pending
+# desk question in Infinitary's inbox, skipping PRs on inf/ branches.
+# infinitary: /path/to/infinitary-axi
