@@ -147,7 +147,7 @@ func fix(in Input, kind, fingerprint, brief string) Decision {
 	return Decision{
 		Kind: Request, Key: key, Status: "send " + kind + " request to firstmate",
 		Request: &ledger.Request{
-			Kind: kind, PRURL: pr.URL, Repo: pr.Repo, Head: pr.HeadSHA,
+			Kind: kind, PRURL: pr.URL, Repo: pr.Repo, Head: pr.HeadSHA, Branch: pr.HeadRef,
 			Session: in.Footer.Session, Task: in.Footer.Task, Risk: string(in.Footer.Risk),
 			Brief: brief, CreatedAt: in.Now,
 		},
@@ -186,7 +186,7 @@ func ask(in Input, kind, fingerprint, text string, options []string) Decision {
 	}
 	return Decision{
 		Kind: Ask, Key: key, Status: "ask you on the desk",
-		Question: &ledger.Question{Kind: kind, PRURL: in.PR.URL, Head: in.PR.HeadSHA, Text: text, Options: options, AskedAt: in.Now},
+		Question: &ledger.Question{Kind: kind, PRURL: in.PR.URL, Head: in.PR.HeadSHA, Branch: in.PR.HeadRef, Text: text, Options: options, AskedAt: in.Now},
 	}
 }
 
@@ -208,7 +208,7 @@ func review(in Input) Decision {
 	return Decision{
 		Kind: Request, Key: key, Status: "send review request for " + short(pr.HeadSHA),
 		Request: &ledger.Request{
-			Kind: "review", PRURL: pr.URL, Repo: pr.Repo, Head: pr.HeadSHA,
+			Kind: "review", PRURL: pr.URL, Repo: pr.Repo, Head: pr.HeadSHA, Branch: pr.HeadRef,
 			Brief: reviewBrief(pr), CreatedAt: in.Now,
 		},
 	}

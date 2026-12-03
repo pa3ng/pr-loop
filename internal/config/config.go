@@ -37,6 +37,9 @@ type Config struct {
 	Fixes        Fixes    `yaml:"fixes"`
 	Nudges       Nudges   `yaml:"nudges"`
 	Reviews      Reviews  `yaml:"reviews"`
+	// Infinitary is the full path of infinitary-axi; set, act mode notes each
+	// open request and pending question in the Infinitary command's inbox.
+	Infinitary string `yaml:"infinitary"`
 
 	ignore []*regexp.Regexp
 }

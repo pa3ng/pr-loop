@@ -93,3 +93,13 @@ The traceability footer and session pinning come from the
 (`fm-brief.sh --pr-fix`, `fm-session-lib.sh`).
 
 When the loop gets something wrong, add a file to `mistakes/`.
+
+### Infinitary inbox (optional)
+
+Set `infinitary:` to the full path of `infinitary-axi` and, in act mode, each
+tick sends one `infinitary-axi note --source pr-loop --request-id <id>` per open
+request and per pending desk question. The id is stable, so Infinitary records a
+repeat once and a tick that fails to send retries on the next. Pull requests on
+`inf/` branches are skipped, except review requests: Infinitary already follows your own pull requests on those, but not someone else's. Entries
+written before the ledger recorded branches have none, so they are still noted.
+The Infinitary command must be on in Infinitary's Settings, Integrations.
