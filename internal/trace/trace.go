@@ -1,5 +1,5 @@
 // Package trace reads the agent-trace footer a builder agent leaves at the end
-// of a PR body (see the moov-pr-workflow-firstmate skill):
+// of a PR body, as an HTML comment so it does not render:
 //
 //	<!-- agent-trace
 //	session: <claude session UUID>

@@ -4,10 +4,10 @@
 # act: rerun CI, send requests to firstmate, nudge reviewers, ask desk questions.
 mode: observe
 me: pa3ng
-orgs: [moovfinancial]
+orgs: [my-org]
 fmHome: ~/github.com/pa3ng/firstmate
 # Logins GitHub does not mark as bots but that are.
-bots: [moov-review-bot, moov-bot]
+bots: [review-bot]
 # Check names (regexps) whose failures never count as red CI.
 ignoreChecks: []
 
@@ -44,7 +44,7 @@ reviews:
   enabled: true
   level: L0 # review locally, post nothing; the only rung built so far
   maxPerTick: 2
-  skipRepos: [moovfinancial/platform-dev]
+  skipRepos: [my-org/infra]
   reviewedWithinDays: 14
 
 # Full path of infinitary-axi. Set, act mode notes each open request and pending

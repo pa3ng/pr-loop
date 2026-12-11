@@ -1,0 +1,4 @@
+.claude/
+.DS_Store
+# go build ./cmd/pr-loop output (make install puts it in $GOPATH/bin)
+/pr-loop

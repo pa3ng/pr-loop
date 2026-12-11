@@ -28,6 +28,15 @@ that agent, and for a fix it resumes the session that built the PR.
 
 Paths are under the firstmate home (`fmHome`).
 
+## Requirements
+
+pr-loop is not standalone. It decides what to do; something else does it.
+
+- [firstmate](https://github.com/pa3ng/firstmate) consumes its requests
+  (`requests`, `claim`, `finish`) and relays the desk.
+- The `gh` CLI, logged in.
+- macOS: `make install` schedules the tick with launchd.
+
 ## States and actions
 
 Your PRs, in precedence order:
@@ -88,9 +97,20 @@ Run observe mode for a while and compare the desk with reality. Then set
 watcher wakes on requests and new questions. The watcher must be armed for
 that to happen.
 
-The traceability footer and session pinning come from the
-`moov-pr-workflow-firstmate` skill and the firstmate fork
-(`fm-brief.sh --pr-fix`, `fm-session-lib.sh`).
+Fixes rely on a traceability footer that the builder agent leaves at the end
+of the PR body, as an HTML comment:
+
+```
+<!-- agent-trace
+session: <claude session UUID>
+task: <firstmate task ID>
+risk: low|medium|high
+risk-reason: <one line>
+-->
+```
+
+Session pinning comes from the firstmate fork (`fm-brief.sh --pr-fix`,
+`fm-session-lib.sh`).
 
 When the loop gets something wrong, add a file to `mistakes/`.
 

@@ -58,7 +58,7 @@ func TestApprovedWithoutRequiredReviews(t *testing.T) {
 		want    bool
 	}{
 		{"human approval", []gh.Review{{Login: "bob", State: "APPROVED"}}, true},
-		{"bot approval only", []gh.Review{{Login: "moov-review-bot", IsBot: true, State: "APPROVED"}}, false},
+		{"bot approval only", []gh.Review{{Login: "review-bot", IsBot: true, State: "APPROVED"}}, false},
 		{"approval plus change request", []gh.Review{{Login: "bob", State: "APPROVED"}, {Login: "amy", State: "CHANGES_REQUESTED"}}, false},
 		{"no reviews", nil, false},
 	}

@@ -11,8 +11,8 @@ func TestParse(t *testing.T) {
 	}{
 		{
 			name: "full footer after template sections",
-			body: "## Why changes are being made\nx\n## Changes\n- y\n\n<!-- agent-trace\nsession: 0a1b\ntask: ledg1-a1\nrisk: high\nrisk-reason: adds a migration\n-->\n",
-			want: Footer{Session: "0a1b", Task: "ledg1-a1", Risk: RiskHigh, RiskReason: "adds a migration"}, found: true,
+			body: "## Why changes are being made\nx\n## Changes\n- y\n\n<!-- agent-trace\nsession: 0a1b\ntask: t-1\nrisk: high\nrisk-reason: adds a migration\n-->\n",
+			want: Footer{Session: "0a1b", Task: "t-1", Risk: RiskHigh, RiskReason: "adds a migration"}, found: true,
 		},
 		{
 			name: "unknown session and bad risk stay empty",
