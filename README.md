@@ -54,7 +54,8 @@ Your PRs, in precedence order:
 Other people's PRs: `review-open` (you are personally requested, or new
 commits landed after a review of yours that was not an approval) sends a review request (L0: the reviewer
 writes a local report and posts nothing). `review-draft`, `review-idle` and
-`review-bot` wait.
+`review-bot` wait. A PR by a bot author listed in `reviewBotAuthors` skips `review-bot` and is
+classified like a human-authored one.
 
 Guards on fixes:
 - Fixes go only to PRs with an `agent-trace` footer (`fixes.requireTrace`).

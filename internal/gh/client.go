@@ -29,6 +29,9 @@ type SnapshotQuery struct {
 	Me   string   // the captain's login
 	Orgs []string // limit to these orgs; empty means everywhere
 	Bots []string // extra logins to treat as bots
+	// ReviewBotAuthors are bot logins whose PRs count as human-authored, so
+	// they are reviewed. Applies to the PR author only, never to reviewers.
+	ReviewBotAuthors []string
 	// ReviewedSince bounds the "already reviewed by me" search, which
 	// otherwise returns every long-lived PR the captain ever reviewed.
 	ReviewedSince time.Time
@@ -383,7 +386,7 @@ func (n prNode) toPR(q SnapshotQuery) PR {
 		URL:            n.URL,
 		Title:          n.Title,
 		Author:         n.Author.Login,
-		AuthorBot:      isBot(n.Author),
+		AuthorBot:      isBot(n.Author) && !SameLogin(n.Author.Login, q.ReviewBotAuthors),
 		IsDraft:        n.IsDraft,
 		CreatedAt:      n.CreatedAt,
 		ReadyAt:        n.CreatedAt,
@@ -479,6 +482,18 @@ func IsBot(login, typename string, extra []string) bool {
 	}
 	for _, b := range extra {
 		if strings.EqualFold(b, login) {
+			return true
+		}
+	}
+	return false
+}
+
+// SameLogin reports whether login is in logins, ignoring case and a leading
+// "app/" on either side (gh shows app logins as app/<name>).
+func SameLogin(login string, logins []string) bool {
+	login = strings.TrimPrefix(strings.ToLower(login), "app/")
+	for _, l := range logins {
+		if strings.TrimPrefix(strings.ToLower(l), "app/") == login {
 			return true
 		}
 	}
