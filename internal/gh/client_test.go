@@ -84,3 +84,28 @@ func TestCommentIsNotRetried(t *testing.T) {
 		t.Fatalf("calls = %d; a comment that may have posted must not be repeated", *calls)
 	}
 }
+
+func TestToPRAuthorBot(t *testing.T) {
+	tests := []struct {
+		name    string
+		author  actor
+		allowed []string
+		want    bool
+	}{
+		{"bot author, not allowed", actor{"app/example-pipeline", "Bot"}, nil, true},
+		{"bot author, allowed with app/ prefix", actor{"app/example-pipeline", "Bot"}, []string{"app/example-pipeline"}, false},
+		{"bot author, allowed without prefix on config", actor{"app/example-pipeline", "Bot"}, []string{"Example-Pipeline"}, false},
+		{"bot author, allowed without prefix on login", actor{"example-pipeline", "Bot"}, []string{"app/example-pipeline"}, false},
+		{"bot author, other bot allowed", actor{"app/other-bot", "Bot"}, []string{"example-pipeline"}, true},
+		{"[bot] suffix author, allowed", actor{"example-pipeline[bot]", ""}, []string{"example-pipeline[bot]"}, false},
+		{"human author", actor{"alice", "User"}, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pr := prNode{Author: tt.author}.toPR(SnapshotQuery{ReviewBotAuthors: tt.allowed})
+			if pr.AuthorBot != tt.want {
+				t.Fatalf("AuthorBot = %v, want %v", pr.AuthorBot, tt.want)
+			}
+		})
+	}
+}

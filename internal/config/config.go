@@ -31,6 +31,9 @@ type Config struct {
 	Orgs   []string `yaml:"orgs"`   // limit the snapshot to these orgs
 	FMHome string   `yaml:"fmHome"` // firstmate home; state and desk live under it
 	Bots   []string `yaml:"bots"`   // extra bot logins, beyond GitHub's own Bot type
+	// ReviewBotAuthors are bot logins whose PRs are still reviewed; an
+	// optional leading "app/" is ignored. Only the author check changes.
+	ReviewBotAuthors []string `yaml:"reviewBotAuthors"`
 	// IgnoreChecks are regexps of check names whose failures never count as
 	// red CI (known-broken checks unrelated to the diff).
 	IgnoreChecks []string `yaml:"ignoreChecks"`

@@ -8,6 +8,8 @@ orgs: [my-org]
 fmHome: ~/github.com/pa3ng/firstmate
 # Logins GitHub does not mark as bots but that are.
 bots: [review-bot]
+# Bot logins whose PRs are still reviewed (an optional app/ prefix is ignored).
+reviewBotAuthors: [example-pipeline]
 # Check names (regexps) whose failures never count as red CI.
 ignoreChecks: []
 

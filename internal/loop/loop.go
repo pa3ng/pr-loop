@@ -58,7 +58,8 @@ func (l *Loop) Tick(ctx context.Context, store *ledger.Store) error {
 func (l *Loop) Snapshot(ctx context.Context) ([]gh.PR, error) {
 	return l.GitHub.Snapshot(ctx, gh.SnapshotQuery{
 		Me: l.Config.Me, Orgs: l.Config.Orgs, Bots: l.Config.Bots,
-		ReviewedSince: l.Now().AddDate(0, 0, -l.Config.Reviews.ReviewedWithinDays),
+		ReviewBotAuthors: l.Config.ReviewBotAuthors,
+		ReviewedSince:    l.Now().AddDate(0, 0, -l.Config.Reviews.ReviewedWithinDays),
 	})
 }
 
